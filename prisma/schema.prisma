@@ -1,0 +1,54 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "mysql"
+    url      = env("DATABASE_URL")
+}
+
+enum ConversationType {
+    DIRECT
+    GROUP
+}
+
+model User {
+    id        Int       @id @default(autoincrement())
+    email     String    @unique
+    password  String
+    name      String
+    createdAt DateTime  @default(now())
+    code      String?   @unique @db.VarChar(10)
+    members   Member[]
+    messages  Message[]
+}
+
+model Conversation {
+    id        Int              @id @default(autoincrement())
+    type      ConversationType @default(DIRECT)
+    name      String?
+    createdAt DateTime         @default(now())
+    members   Member[]
+    messages  Message[]
+}
+
+model Member {
+    userId         Int
+    conversationId Int
+    user           User         @relation(fields: [userId], references: [id])
+    conversation   Conversation @relation(fields: [conversationId], references: [id])
+
+    @@id([userId, conversationId])
+}
+
+model Message {
+    id             Int          @id @default(autoincrement())
+    content        String       @db.Text
+    senderId       Int
+    conversationId Int
+    createdAt      DateTime     @default(now())
+    sender         User         @relation(fields: [senderId], references: [id])
+    conversation   Conversation @relation(fields: [conversationId], references: [id])
+
+    @@index([conversationId, createdAt])
+}

@@ -1,0 +1,14 @@
+import { Router } from "express";
+import authRoute from "./authRoute.js";
+import userRoute from "./userRoute.js";
+import chatRoute from "./chatRoute.js";
+import pusherRoute from "./pusherRoute.js";
+
+const router = Router();
+
+router.use("/auth", authRoute);
+router.use("/users", userRoute);
+router.use("/conversations", chatRoute);
+router.use("/pusher", pusherRoute);
+
+export default router;

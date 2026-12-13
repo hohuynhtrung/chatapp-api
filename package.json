@@ -1,0 +1,20 @@
+{
+  "name": "chatapp-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file=.env src/server.js"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^6.19.3",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.5",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "pusher": "^5.3.4"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.3"
+  }
+}
