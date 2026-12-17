@@ -3,7 +3,7 @@ import pusher from "../config/pusher.js";
 export const authorize = (req, res) => {
   const { socket_id, channel_name } = req.body ?? {};
   const ok = (data) =>
-    res.json(pusher.authorizeChannel(socket_id, channel_name, data));
+    res.json({ data: pusher.authorizeChannel(socket_id, channel_name, data) });
 
   if (socket_id && channel_name === `private-user-${req.userId}`) return ok();
   if (socket_id && channel_name === "presence-online")

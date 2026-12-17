@@ -13,15 +13,16 @@ enum ConversationType {
 }
 
 model User {
-    id        Int       @id @default(autoincrement())
-    email     String    @unique
-    password  String
-    name      String
-    createdAt DateTime  @default(now())
-    code      String?   @unique @db.VarChar(10)
-    avatarUrl String?
-    members   Member[]
-    messages  Message[]
+    id            Int            @id @default(autoincrement())
+    email         String         @unique
+    password      String
+    name          String
+    createdAt     DateTime       @default(now())
+    code          String?        @unique @db.VarChar(10)
+    avatarUrl     String?
+    members       Member[]
+    messages      Message[]
+    refreshTokens RefreshToken[]
 }
 
 model Conversation {
@@ -63,4 +64,15 @@ model Message {
     deletedAt      DateTime?
 
     @@index([conversationId, createdAt])
+}
+
+model RefreshToken {
+    id        Int      @id @default(autoincrement())
+    tokenHash String   @unique @db.VarChar(64)
+    userId    Int
+    expiresAt DateTime
+    createdAt DateTime @default(now())
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
 }
