@@ -9,8 +9,13 @@ router.use(auth);
 router.get("/", chat.getConversations);
 router.post("/direct", chat.createDirect);
 router.post("/group", chat.createGroup);
-router.get("/:id/messages", chat.requireMember, chat.getMessages);
-router.post("/:id/messages", chat.requireMember, chat.sendMessage);
-router.post("/:id/members", chat.requireMember, chat.addMembers);
+
+router.use("/:id", chat.requireMember);
+router.get("/:id/messages", chat.getMessages);
+router.post("/:id/messages", chat.sendMessage);
+router.post("/:id/read", chat.markRead);
+router.patch("/:id", chat.requireOwner, chat.renameGroup);
+router.post("/:id/members", chat.requireOwner, chat.addMembers);
+router.delete("/:id/members/:userId", chat.removeMember);
 
 export default router;
