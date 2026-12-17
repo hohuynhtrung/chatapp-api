@@ -125,3 +125,35 @@ const notify = async (members, event, data) => {
     console.error("Soketi:", err.message);
   }
 };
+
+export const addMembers = async (req, res) => {
+  const { memberIds } = req.body ?? {};
+  const ids = [
+    ...new Set(Array.isArray(memberIds) ? memberIds.map(Number) : []),
+  ].filter(Number.isInteger);
+
+  const current = await prisma.conversation.findUnique({
+    where: { id: req.conversationId },
+  });
+  if (
+    current.type !== "GROUP" ||
+    !ids.length ||
+    (await prisma.user.count({ where: { id: { in: ids } } })) !== ids.length
+  ) {
+    return res.status(400).json({ message: "Không thể thêm thành viên" });
+  }
+
+  await prisma.member.createMany({
+    data: ids.map((userId) => ({ userId, conversationId: req.conversationId })),
+    skipDuplicates: true,
+  });
+
+  const conversation = await prisma.conversation.findUnique({
+    where: { id: req.conversationId },
+    include,
+  });
+  await notify(conversation.members, "conversation:new", {
+    id: conversation.id,
+  });
+  res.json({ data: format(conversation) });
+};
