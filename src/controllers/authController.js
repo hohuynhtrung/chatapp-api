@@ -3,8 +3,8 @@ import jwt from "jsonwebtoken";
 import prisma from "../config/prisma.js";
 import createCode from "../utils/createCode.js";
 
-const toAuthData = ({ id, code, name, email }) => ({
-  user: { id, code, name, email },
+const toAuthData = ({ id, code, name, email, avatarUrl }) => ({
+  user: { id, code, name, email, avatarUrl },
   token: jwt.sign({ userId: id }, process.env.JWT_SECRET, { expiresIn: "1d" }),
 });
 
@@ -43,7 +43,7 @@ export const login = async (req, res) => {
 export const getMe = async (req, res) => {
   const user = await prisma.user.findUnique({
     where: { id: req.userId },
-    select: { id: true, code: true, name: true, email: true },
+    select: { id: true, code: true, name: true, email: true, avatarUrl: true },
   });
   if (!user)
     return res.status(401).json({ message: "Tài khoản không tồn tại" });

@@ -1,0 +1,14 @@
+-- AlterTable
+ALTER TABLE `message` ADD COLUMN `deletedAt` DATETIME(3) NULL,
+    ADD COLUMN `editedAt` DATETIME(3) NULL,
+    ADD COLUMN `fileName` VARCHAR(191) NULL,
+    ADD COLUMN `fileSize` INTEGER NULL,
+    ADD COLUMN `fileType` VARCHAR(191) NULL,
+    ADD COLUMN `fileUrl` VARCHAR(191) NULL,
+    ADD COLUMN `replyToId` INTEGER NULL;
+
+-- AlterTable
+ALTER TABLE `user` ADD COLUMN `avatarUrl` VARCHAR(191) NULL;
+
+-- AddForeignKey
+ALTER TABLE `Message` ADD CONSTRAINT `Message_replyToId_fkey` FOREIGN KEY (`replyToId`) REFERENCES `Message`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
