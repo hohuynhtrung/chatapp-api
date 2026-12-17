@@ -17,5 +17,6 @@ router.post("/:id/read", chat.markRead);
 router.patch("/:id", chat.requireOwner, chat.renameGroup);
 router.post("/:id/members", chat.requireOwner, chat.addMembers);
 router.delete("/:id/members/:userId", chat.removeMember);
+router.post("/:id/typing", chat.sendTyping);
 
 export default router;

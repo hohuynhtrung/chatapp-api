@@ -9,7 +9,10 @@ const find = (id) => prisma.conversation.findUnique({ where: { id }, include });
 
 const format = async ({ members, messages, ...c }, userId) => ({
   ...c,
-  members: members.map((m) => m.user),
+  members: members.map((m) => ({
+    ...m.user,
+    lastReadMessageId: m.lastReadMessageId,
+  })),
   lastMessage: messages[0] ?? null,
   unread: await prisma.message.count({
     where: {
@@ -193,15 +196,23 @@ export const getMessages = async (req, res) => {
 };
 
 export const markRead = async (req, res) => {
-  await prisma.member.update({
-    where: {
-      userId_conversationId: {
-        userId: req.userId,
-        conversationId: req.conversation.id,
+  const { id, members, messages } = req.conversation;
+  const messageId = messages[0]?.id ?? 0;
+  const mine = members.find((m) => m.userId === req.userId);
+
+  if (mine.lastReadMessageId !== messageId) {
+    await prisma.member.update({
+      where: {
+        userId_conversationId: { userId: req.userId, conversationId: id },
       },
-    },
-    data: { lastReadMessageId: req.conversation.messages[0]?.id ?? 0 },
-  });
+      data: { lastReadMessageId: messageId },
+    });
+    await notify(members, "conversation:read", {
+      conversationId: id,
+      userId: req.userId,
+      messageId,
+    });
+  }
   res.json({ data: true });
 };
 
@@ -217,4 +228,15 @@ export const sendMessage = async (req, res) => {
   });
   await notify(req.conversation.members, "message:new", message);
   res.status(201).json({ data: message });
+};
+
+export const sendTyping = async (req, res) => {
+  const others = req.conversation.members.filter(
+    (m) => m.userId !== req.userId,
+  );
+  await notify(others, "typing", {
+    conversationId: req.conversation.id,
+    userId: req.userId,
+  });
+  res.json({ data: true });
 };
