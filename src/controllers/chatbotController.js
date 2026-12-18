@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { runAgent } from "../agent/agentLoop.js";
+import notify from "../utils/notify.js";
 
 const DEFAULT_TITLE = "Cuộc trò chuyện mới";
 const MAX_TEXT = 4000;
@@ -66,9 +67,19 @@ export const sendMessage = async (req, res) => {
       })
     ).reverse();
 
-    const answer = await runAgent({
-      history: [...previous, { role: "user", content }],
-    });
+    const push = (event, data = {}) =>
+      notify([{ userId: req.userId }], event, { chatId: chat.id, ...data });
+
+    let answer;
+    try {
+      answer = await runAgent({
+        history: [...previous, { role: "user", content }],
+        onThinking: (text, step) =>
+          push("bot:thinking", { step, text: text.slice(0, 1000) }),
+      });
+    } finally {
+      await push("bot:done"); // thành công hay lỗi đều đóng khung thinking
+    }
 
     // chỉ lưu khi agent chạy xong, lỗi thì không để lại tin nhắn dở dang
     const [userMessage, assistantMessage, updated] = await prisma.$transaction([

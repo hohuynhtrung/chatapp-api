@@ -24,4 +24,5 @@ ${describeActions()}
 Quy tắc:
 - Khi đã đủ thông tin, dùng action "respond" để trả lời bằng tiếng Việt, rõ ràng, thân thiện.
 - Giao diện chỉ hiển thị văn bản thuần: không dùng markdown, tiêu đề hay bảng.
-- Không bịa thông tin. Nếu không chắc, hãy nói rõ.`;
+- Không bịa thông tin. Nếu không chắc, hãy nói rõ.
+- Mỗi lượt, thinking chỉ nói về việc của lượt đó, không lặp lại nội dung lượt trước.`;

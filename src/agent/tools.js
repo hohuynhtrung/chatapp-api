@@ -9,4 +9,12 @@ export const actions = {
         ? null
         : "params.message phải là chuỗi không rỗng",
   },
+  get_current_time: {
+    description: "Lấy ngày giờ hiện tại (giờ Việt Nam).",
+    params: {},
+    validate: () => null,
+    run: async () => ({
+      now: new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
+    }),
+  },
 };
