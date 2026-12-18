@@ -97,6 +97,7 @@ model BotMessage {
     content   String   @db.Text
     createdAt DateTime @default(now())
     botChat   BotChat  @relation(fields: [botChatId], references: [id], onDelete: Cascade)
+    images    Json?
 
     @@index([botChatId, id])
 }

@@ -70,9 +70,9 @@ export const sendMessage = async (req, res) => {
     const push = (event, data = {}) =>
       notify([{ userId: req.userId }], event, { chatId: chat.id, ...data });
 
-    let answer;
+    let result;
     try {
-      answer = await runAgent({
+      result = await runAgent({
         history: [...previous, { role: "user", content }],
         onThinking: (text, step) =>
           push("bot:thinking", { step, text: text.slice(0, 1000) }),
@@ -80,6 +80,7 @@ export const sendMessage = async (req, res) => {
     } finally {
       await push("bot:done"); // thành công hay lỗi đều đóng khung thinking
     }
+    const { text, images } = result;
 
     // chỉ lưu khi agent chạy xong, lỗi thì không để lại tin nhắn dở dang
     const [userMessage, assistantMessage, updated] = await prisma.$transaction([
@@ -87,7 +88,12 @@ export const sendMessage = async (req, res) => {
         data: { botChatId: chat.id, role: "user", content },
       }),
       prisma.botMessage.create({
-        data: { botChatId: chat.id, role: "assistant", content: answer },
+        data: {
+          botChatId: chat.id,
+          role: "assistant",
+          content: text,
+          ...(images.length ? { images } : {}),
+        },
       }),
       prisma.botChat.update({
         where: { id: chat.id },
