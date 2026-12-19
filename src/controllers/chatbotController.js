@@ -1,7 +1,9 @@
 import prisma from "../config/prisma.js";
 import { runAgent } from "../agent/agentLoop.js";
 import notify from "../utils/notify.js";
+import { removeUpload } from "../middlewares/upload.js";
 
+const chatSelect = { id: true, title: true, pinned: true, updatedAt: true };
 const DEFAULT_TITLE = "Cuộc trò chuyện mới";
 const MAX_TEXT = 4000;
 const running = new Set(); // mỗi cuộc trò chuyện chỉ chạy một agent tại một thời điểm
@@ -9,8 +11,8 @@ const running = new Set(); // mỗi cuộc trò chuyện chỉ chạy một agen
 export const listChats = async (req, res) => {
   const chats = await prisma.botChat.findMany({
     where: { userId: req.userId },
-    orderBy: { updatedAt: "desc" },
-    select: { id: true, title: true, updatedAt: true },
+    orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }],
+    select: chatSelect,
   });
   res.json({ data: chats });
 };
@@ -18,7 +20,7 @@ export const listChats = async (req, res) => {
 export const createChat = async (req, res) => {
   const chat = await prisma.botChat.create({
     data: { userId: req.userId, title: DEFAULT_TITLE },
-    select: { id: true, title: true, updatedAt: true },
+    select: chatSelect,
   });
   res.status(201).json({ data: chat });
 };
@@ -115,4 +117,56 @@ export const sendMessage = async (req, res) => {
   } finally {
     running.delete(chat.id);
   }
+};
+
+export const updateChat = async (req, res) => {
+  const { title, pinned } = req.body ?? {};
+  const data = {};
+
+  if (title !== undefined) {
+    if (running.has(req.chat.id)) {
+      return res
+        .status(409)
+        .json({ message: "Trợ lý đang trả lời, hãy thử lại sau" });
+    }
+    const clean = String(title).trim();
+    if (!clean || clean.length > 60) {
+      return res.status(400).json({ message: "Tên cần từ 1 đến 60 ký tự" });
+    }
+    data.title = clean;
+  }
+  if (pinned !== undefined) {
+    if (typeof pinned !== "boolean")
+      return res.status(400).json({ message: "Giá trị ghim không hợp lệ" });
+    data.pinned = pinned;
+  }
+  if (!Object.keys(data).length)
+    return res.status(400).json({ message: "Không có gì để cập nhật" });
+
+  // giữ nguyên updatedAt để đổi tên hay ghim không làm cuộc trò chuyện nhảy vị trí
+  const chat = await prisma.botChat.update({
+    where: { id: req.chat.id },
+    data: { ...data, updatedAt: req.chat.updatedAt },
+    select: chatSelect,
+  });
+  res.json({ data: chat });
+};
+
+export const deleteChat = async (req, res) => {
+  if (running.has(req.chat.id)) {
+    return res
+      .status(409)
+      .json({ message: "Trợ lý đang trả lời, hãy thử lại sau" });
+  }
+  const rows = await prisma.botMessage.findMany({
+    where: { botChatId: req.chat.id },
+    select: { images: true },
+  });
+  await prisma.botChat.delete({ where: { id: req.chat.id } }); // tin nhắn bị xóa theo (onDelete: Cascade)
+
+  const files = rows.flatMap((r) => (Array.isArray(r.images) ? r.images : []));
+  await Promise.all(
+    files.filter((u) => typeof u === "string").map((u) => removeUpload(u)),
+  );
+  res.json({ data: true });
 };
