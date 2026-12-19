@@ -4,6 +4,35 @@ import { buildSystemPrompt } from "./systemPrompt.js";
 
 const MAX_STEPS = 6;
 
+// model đôi khi xuống dòng thật bên trong chuỗi JSON (nhất là khi trả về code), sửa lại thành \n
+const escapeNewlinesInStrings = (text) => {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (const ch of text) {
+    if (!inString) {
+      if (ch === '"') inString = true;
+      out += ch;
+    } else if (escaped) {
+      escaped = false;
+      out += ch;
+    } else if (ch === "\\") {
+      escaped = true;
+      out += ch;
+    } else if (ch === '"') {
+      inString = false;
+      out += ch;
+    } else if (ch === "\n") {
+      out += "\\n";
+    } else if (ch === "\t") {
+      out += "\\t";
+    } else if (ch !== "\r") {
+      out += ch;
+    }
+  }
+  return out;
+};
+
 const parseReply = (raw) => {
   const text = raw
     .trim()
@@ -12,7 +41,12 @@ const parseReply = (raw) => {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end < start) throw new Error("không tìm thấy JSON");
-  return JSON.parse(text.slice(start, end + 1));
+  const json = text.slice(start, end + 1);
+  try {
+    return JSON.parse(json);
+  } catch {
+    return JSON.parse(escapeNewlinesInStrings(json));
+  }
 };
 
 // tin nhắn cũ của bot được bọc lại đúng định dạng JSON để model giữ nhịp trả lời

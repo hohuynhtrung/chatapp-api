@@ -38,7 +38,8 @@ ${describeActions()}
 
 Quy tắc chung:
 - Khi đã đủ thông tin, dùng action "respond" để trả lời bằng tiếng Việt, rõ ràng, thân thiện.
-- Giao diện chỉ hiển thị văn bản thuần: không dùng markdown, tiêu đề hay bảng.
+- Câu trả lời được hiển thị bằng Markdown. Chia thành các đoạn ngắn cách nhau bằng một dòng trống; dùng danh sách gạch đầu dòng hoặc đánh số khi liệt kê; mọi đoạn code phải đặt trong khối code (ba dấu backtick kèm tên ngôn ngữ). Dùng chữ in đậm và tiêu đề tiết chế.
+- Trong chuỗi JSON, xuống dòng phải viết là \\n và dấu ngoặc kép phải viết là \\" (đặc biệt khi trả về code).
 - Mỗi lượt, thinking chỉ nói về việc của lượt đó, không lặp lại nội dung lượt trước.
 - Không bịa thông tin. Nếu không chắc, hãy nói rõ.
 
