@@ -24,6 +24,7 @@ model User {
     messages      Message[]
     refreshTokens RefreshToken[]
     botChats      BotChat[]
+    botFiles      BotFile[]
 }
 
 model Conversation {
@@ -87,18 +88,36 @@ model BotChat {
     user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
     pinned    Boolean      @default(false)
     messages  BotMessage[]
+    files     BotFile[]
 
     @@index([userId, updatedAt])
 }
 
 model BotMessage {
-    id        Int      @id @default(autoincrement())
-    botChatId Int
-    role      String   @db.VarChar(10)
-    content   String   @db.Text
-    createdAt DateTime @default(now())
-    botChat   BotChat  @relation(fields: [botChatId], references: [id], onDelete: Cascade)
-    images    Json?
+    id          Int      @id @default(autoincrement())
+    botChatId   Int
+    role        String   @db.VarChar(10)
+    content     String   @db.Text
+    createdAt   DateTime @default(now())
+    botChat     BotChat  @relation(fields: [botChatId], references: [id], onDelete: Cascade)
+    images      Json?
+    attachments Json?
+    charts      Json?
 
     @@index([botChatId, id])
+}
+
+model BotFile {
+    id         Int      @id @default(autoincrement())
+    userId     Int
+    botChatId  Int
+    name       String   @db.VarChar(200)
+    storedName String   @db.VarChar(80)
+    kind       String   @db.VarChar(10)
+    size       Int
+    createdAt  DateTime @default(now())
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    botChat    BotChat  @relation(fields: [botChatId], references: [id], onDelete: Cascade)
+
+    @@index([botChatId])
 }

@@ -1,12 +1,31 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import prisma from "../config/prisma.js";
 import { runAgent } from "../agent/agentLoop.js";
 import notify from "../utils/notify.js";
-import { removeUpload } from "../middlewares/upload.js";
+import { botFilesDir, removeUpload } from "../middlewares/upload.js";
 
 const chatSelect = { id: true, title: true, pinned: true, updatedAt: true };
 const DEFAULT_TITLE = "Cuộc trò chuyện mới";
 const MAX_TEXT = 4000;
 const running = new Set(); // mỗi cuộc trò chuyện chỉ chạy một agent tại một thời điểm
+const KIND = { ".csv": "csv", ".xlsx": "xlsx", ".pdf": "pdf" };
+const decodeName = (f) =>
+  Buffer.from(f.originalname, "latin1").toString("utf8").slice(0, 200);
+
+const hasValidSignature = async (file, kind) => {
+  if (kind === "csv") return true;
+  const handle = await fs.open(file.path, "r");
+  try {
+    const head = Buffer.alloc(4);
+    await handle.read(head, 0, 4, 0);
+    return kind === "pdf"
+      ? head.toString("latin1") === "%PDF"
+      : head[0] === 0x50 && head[1] === 0x4b;
+  } finally {
+    await handle.close();
+  }
+};
 
 export const listChats = async (req, res) => {
   const chats = await prisma.botChat.findMany({
@@ -61,6 +80,22 @@ export const sendMessage = async (req, res) => {
 
   running.add(chat.id);
   try {
+    const fileIds = Array.isArray(req.body?.fileIds)
+      ? [...new Set(req.body.fileIds.map(Number))]
+          .filter(Number.isInteger)
+          .slice(0, 3)
+      : [];
+    const attachments = fileIds.length
+      ? await prisma.botFile.findMany({
+          where: {
+            id: { in: fileIds },
+            userId: req.userId,
+            botChatId: chat.id,
+          },
+          select: { id: true, name: true, size: true, kind: true },
+        })
+      : [];
+
     const previous = (
       await prisma.botMessage.findMany({
         where: { botChatId: chat.id },
@@ -75,19 +110,25 @@ export const sendMessage = async (req, res) => {
     let result;
     try {
       result = await runAgent({
-        history: [...previous, { role: "user", content }],
+        history: [...previous, { role: "user", content, attachments }],
+        userId: req.userId,
+        chatId: chat.id,
         onThinking: (text, step) =>
           push("bot:thinking", { step, text: text.slice(0, 1000) }),
       });
     } finally {
-      await push("bot:done"); // thành công hay lỗi đều đóng khung thinking
+      await push("bot:done");
     }
-    const { text, images } = result;
+    const { text, images, charts } = result;
 
-    // chỉ lưu khi agent chạy xong, lỗi thì không để lại tin nhắn dở dang
     const [userMessage, assistantMessage, updated] = await prisma.$transaction([
       prisma.botMessage.create({
-        data: { botChatId: chat.id, role: "user", content },
+        data: {
+          botChatId: chat.id,
+          role: "user",
+          content,
+          ...(attachments.length ? { attachments } : {}),
+        },
       }),
       prisma.botMessage.create({
         data: {
@@ -95,6 +136,7 @@ export const sendMessage = async (req, res) => {
           role: "assistant",
           content: text,
           ...(images.length ? { images } : {}),
+          ...(charts.length ? { charts } : {}),
         },
       }),
       prisma.botChat.update({
@@ -103,7 +145,7 @@ export const sendMessage = async (req, res) => {
           updatedAt: new Date(),
           ...(chat.title === DEFAULT_TITLE && { title: content.slice(0, 40) }),
         },
-        select: { id: true, title: true, updatedAt: true },
+        select: chatSelect,
       }),
     ]);
     res
@@ -158,15 +200,66 @@ export const deleteChat = async (req, res) => {
       .status(409)
       .json({ message: "Trợ lý đang trả lời, hãy thử lại sau" });
   }
-  const rows = await prisma.botMessage.findMany({
-    where: { botChatId: req.chat.id },
-    select: { images: true },
-  });
-  await prisma.botChat.delete({ where: { id: req.chat.id } }); // tin nhắn bị xóa theo (onDelete: Cascade)
+  const [rows, files] = await Promise.all([
+    prisma.botMessage.findMany({
+      where: { botChatId: req.chat.id },
+      select: { images: true },
+    }),
+    prisma.botFile.findMany({
+      where: { botChatId: req.chat.id },
+      select: { storedName: true },
+    }),
+  ]);
+  await prisma.botChat.delete({ where: { id: req.chat.id } }); // tin nhắn và bản ghi tệp bị xóa theo
 
-  const files = rows.flatMap((r) => (Array.isArray(r.images) ? r.images : []));
-  await Promise.all(
-    files.filter((u) => typeof u === "string").map((u) => removeUpload(u)),
-  );
+  const images = rows
+    .flatMap((r) => (Array.isArray(r.images) ? r.images : []))
+    .filter((u) => typeof u === "string");
+  await Promise.all([
+    ...images.map((u) => removeUpload(u)),
+    ...files.map((f) =>
+      fs.unlink(path.join(botFilesDir, f.storedName)).catch(() => {}),
+    ),
+  ]);
   res.json({ data: true });
+};
+
+export const uploadFiles = async (req, res) => {
+  const files = req.files ?? [];
+  const cleanup = () =>
+    Promise.all(files.map((f) => fs.unlink(f.path).catch(() => {})));
+  if (!files.length) return res.status(400).json({ message: "Chưa chọn tệp" });
+
+  try {
+    const items = [];
+    for (const f of files) {
+      const kind = KIND[path.extname(f.filename)];
+      if (!(await hasValidSignature(f, kind))) {
+        await cleanup();
+        return res.status(400).json({
+          message: `Tệp "${decodeName(f)}" không đúng định dạng ${kind}`,
+        });
+      }
+      items.push({ f, kind });
+    }
+    const created = await prisma.$transaction(
+      items.map(({ f, kind }) =>
+        prisma.botFile.create({
+          data: {
+            userId: req.userId,
+            botChatId: req.chat.id,
+            name: decodeName(f),
+            storedName: f.filename,
+            kind,
+            size: f.size,
+          },
+          select: { id: true, name: true, size: true, kind: true },
+        }),
+      ),
+    );
+    res.status(201).json({ data: created });
+  } catch (err) {
+    await cleanup();
+    throw err;
+  }
 };

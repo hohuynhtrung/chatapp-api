@@ -51,3 +51,26 @@ export const removeUpload = (nameOrUrl) =>
   fs.promises
     .unlink(path.join(uploadDir, path.basename(nameOrUrl)))
     .catch(() => {});
+
+export const botFilesDir = path.resolve("bot-files");
+fs.mkdirSync(botFilesDir, { recursive: true });
+
+export const uploadBotFiles = multer({
+  storage: multer.diskStorage({
+    destination: botFilesDir,
+    filename: (req, file, cb) =>
+      cb(
+        null,
+        `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`,
+      ),
+  }),
+  limits: { fileSize: 8 * 1024 * 1024, files: 3 },
+  fileFilter: (req, file, cb) =>
+    /\.(csv|xlsx|pdf)$/i.test(file.originalname)
+      ? cb(null, true)
+      : cb(
+          Object.assign(new Error("Chỉ nhận tệp CSV, Excel (.xlsx) và PDF"), {
+            status: 400,
+          }),
+        ),
+}).array("files", 3);

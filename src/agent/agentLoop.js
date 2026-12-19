@@ -50,11 +50,28 @@ const parseReply = (raw) => {
 };
 
 // tin nhắn cũ của bot được bọc lại đúng định dạng JSON để model giữ nhịp trả lời
+const describeFiles = (list) =>
+  "\n\n[Tệp đính kèm]\n" +
+  list
+    .map(
+      (a) =>
+        `- id=${a.id}, tên=${JSON.stringify(String(a.name).slice(0, 80))}, loại=${a.kind}, ${Math.max(1, Math.round(a.size / 1024))} KB`,
+    )
+    .join("\n");
+
 const toModelMessage = (m) => {
-  if (m.role !== "assistant") return { role: "user", content: m.content };
-  const note = m.images?.length
-    ? `\n[Đã tạo ${m.images.length} ảnh theo yêu cầu]`
-    : "";
+  if (m.role !== "assistant") {
+    const files =
+      Array.isArray(m.attachments) && m.attachments.length
+        ? describeFiles(m.attachments)
+        : "";
+    return { role: "user", content: m.content + files };
+  }
+  const notes = [
+    m.images?.length && `Đã tạo ${m.images.length} ảnh`,
+    m.charts?.length && `Đã tạo ${m.charts.length} biểu đồ`,
+  ].filter(Boolean);
+  const note = notes.length ? `\n[${notes.join(", ")} theo yêu cầu]` : "";
   return {
     role: "assistant",
     content: JSON.stringify({
@@ -68,12 +85,12 @@ const toModelMessage = (m) => {
 // history: [{ role, content, images? }]
 // onThinking(text, step): được gọi sau mỗi lượt có thinking
 // Trả về { text, images }
-export async function runAgent({ history, onThinking }) {
+export async function runAgent({ history, userId, chatId, onThinking }) {
   const messages = [
     { role: "system", content: buildSystemPrompt() },
     ...history.map(toModelMessage),
   ];
-  const ctx = { images: [] }; // các tool ghi kết quả "ngoài lời" vào đây, ví dụ ảnh đã tạo
+  const ctx = { images: [], charts: [], userId, chatId }; // các tool ghi kết quả "ngoài lời" vào đây, ví dụ ảnh đã tạo
 
   for (let step = 1; step <= MAX_STEPS; step++) {
     const raw = await chat(messages);
@@ -101,7 +118,11 @@ export async function runAgent({ history, onThinking }) {
 
     if (reply.thinking) await onThinking?.(String(reply.thinking), step);
     if (reply.action === "respond")
-      return { text: reply.params.message.trim(), images: ctx.images };
+      return {
+        text: reply.params.message.trim(),
+        images: ctx.images,
+        charts: ctx.charts,
+      };
 
     let result;
     try {
@@ -118,5 +139,6 @@ export async function runAgent({ history, onThinking }) {
   return {
     text: "Mình chưa xử lý xong yêu cầu này. Bạn thử diễn đạt lại giúp mình nhé.",
     images: ctx.images,
+    charts: ctx.charts,
   };
 }
