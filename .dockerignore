@@ -1,0 +1,6 @@
+node_modules
+.env
+uploads
+bot-files
+workspace
+dist
